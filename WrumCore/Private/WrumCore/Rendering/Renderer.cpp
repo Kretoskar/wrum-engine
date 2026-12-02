@@ -35,7 +35,7 @@ void Wrum::Renderer::AddMeshToRender(ResourceID mesh, ResourceID material, const
 
 void Wrum::Renderer::AddEntityToRender(const Entity& entity)
 {
-    AddMeshToRender(entity.MeshID, entity.MaterialID, entity.Transform);
+    //AddMeshToRender(entity.MeshID, entity.MaterialID, entity.Transform);
 }
 
 void Wrum::Renderer::Render()
