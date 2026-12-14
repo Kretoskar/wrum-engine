@@ -24,6 +24,7 @@
 #include "WrumCore/Rendering/Mesh/Primitives/Sphere.h"
 #include "WrumCore/ResourceHandling/ResourceManager.h"
 #include "WrumCore/Window/UI.h"
+#include "WrumCore/World/World.h"
 
 using namespace Wrum;
 
@@ -33,6 +34,8 @@ void Sandbox::Application::Run()
     ArenaAllocator renderingArena(BIT_MEGA_BYTE(1), "Rendering");
     
     Dispatcher::Init(globalAppArena);
+    
+    World* world = ArenaAllocator::New<World>(globalAppArena);
     
     SandboxWindow* window = ArenaAllocator::New<SandboxWindow>(globalAppArena);
     window->Init();

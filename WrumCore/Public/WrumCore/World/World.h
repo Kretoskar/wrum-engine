@@ -5,6 +5,6 @@ namespace Wrum
 {
     struct World
     {
-        std::vector<Entity> Entities;
+        Entities Entities;
     };
 }
