@@ -2,7 +2,6 @@
 
 #include <unordered_map>
 
-#include "imgui/imgui_impl_opengl3_loader.h"
 #include "WrumCore/Core/Types.h"
 #include "WrumCore/Math/Mat4.h"
 #include "WrumCore/Math/Quat.h"
@@ -17,7 +16,7 @@ namespace Wrum
     };
     
     constexpr u64 InvalidEntity = static_cast<u64>(-1);
-    constexpr u32 MaxEntities = 2148;
+    constexpr u32 MaxEntities = 16'384;
     constexpr u32 InvalidEntityIndex = MaxEntities;
     
     struct Entities

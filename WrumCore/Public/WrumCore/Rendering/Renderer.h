@@ -1,6 +1,7 @@
 #pragma once
 
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "Framebuffer.h"
@@ -19,12 +20,13 @@ namespace Wrum
     class Renderer
     {
     public:
-        Renderer(Camera* camera) : _camera(camera)
+        Renderer(Camera* camera, const Entities& entities) : _camera(camera), _entities(entities)
         {
         }
 
         // TODO: remove
         void DrawMesh(Mesh& mesh, Material& material, const Mat4& transform);
+        // Mesh submissions last one frame. Registered entities remain until destroyed.
         void AddMeshToRender(ResourceID mesh, ResourceID material, const Mat4& transform);
         void AddEntityToRender(const Entity& entity);
         void Render();
@@ -33,20 +35,11 @@ namespace Wrum
         
     private:
         
-        struct Batch
-        {
-            ResourceID MeshResource;
-            ResourceID MaterialResource;
-            std::vector<Mat4> Transforms;
-        };
         struct BatchKey
         {
             ResourceID MeshResource;
             ResourceID MaterialResource;
-            bool operator==(const BatchKey& other) const
-            {
-                return MeshResource == other.MeshResource && MaterialResource == other.MaterialResource;
-            }
+            bool operator==(const BatchKey& other) const = default;
         };
         struct BatchKeyHash
         {
@@ -58,8 +51,19 @@ namespace Wrum
             }
         };
 
-        std::vector<Batch> _batches;
-        std::unordered_map<BatchKey, size_t, BatchKeyHash> _batchLookup;
+        struct Batch
+        {
+            std::vector<Entity> Members;
+            std::vector<Mat4> Transforms;
+        };
+
+        BatchKey GetBatchKey(u32 index) const;
+        void CollectInstanceTransforms();
+        void DrawBatch(const BatchKey& key, const std::vector<Mat4>& transforms);
+
         Camera* _camera;
+        const Entities& _entities;
+        std::unordered_set<u64> _registeredIds;
+        std::unordered_map<BatchKey, Batch, BatchKeyHash> _batches;
     };
 }

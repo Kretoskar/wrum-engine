@@ -20,51 +20,96 @@ void Wrum::Renderer::DrawMesh(Mesh& mesh, Material& material, const Mat4& transf
 
 void Wrum::Renderer::AddMeshToRender(ResourceID mesh, ResourceID material, const Mat4& transform)
 {
-    const BatchKey key{mesh, material};
-    const auto found = _batchLookup.find(key);
-    if (found != _batchLookup.end())
-    {
-        _batches[found->second].Transforms.push_back(transform);
-        return;
-    }
+    _batches[{mesh, material}].Transforms.push_back(transform);
+}
 
-    const size_t batchIndex = _batches.size();
-    _batches.push_back({mesh, material, {transform}});
-    _batchLookup.emplace(key, batchIndex);
+Wrum::Renderer::BatchKey Wrum::Renderer::GetBatchKey(u32 index) const
+{
+    return {_entities.MeshesIDs[index], _entities.MaterialsIDs[index]};
 }
 
 void Wrum::Renderer::AddEntityToRender(const Entity& entity)
 {
-    //AddMeshToRender(entity.MeshID, entity.MaterialID, entity.Transform);
+    const u32 index = _entities.GetIndex(entity);
+    if (index != InvalidEntityIndex && _registeredIds.insert(entity.Id).second)
+    {
+        _batches[GetBatchKey(index)].Members.push_back(entity);
+    }
+}
+
+void Wrum::Renderer::CollectInstanceTransforms()
+{
+    std::vector<u32> movedIndices;
+    for (auto& [key, batch] : _batches)
+    {
+        std::erase_if(batch.Members, [&](Entity entity)
+        {
+            const u32 index = _entities.GetIndex(entity);
+            if (index == InvalidEntityIndex)
+            {
+                _registeredIds.erase(entity.Id);
+                return true;
+            }
+            if (GetBatchKey(index) != key)
+            {
+                movedIndices.push_back(index);
+                return true;
+            }
+
+            batch.Transforms.push_back(_entities.Mat4s[index]);
+            return false;
+        });
+    }
+
+    // Inserting a new mesh/material pair can invalidate the batch iterators.
+    for (const u32 index : movedIndices)
+    {
+        Batch& batch = _batches[GetBatchKey(index)];
+        batch.Members.push_back(_entities.GetEntity(index));
+        batch.Transforms.push_back(_entities.Mat4s[index]);
+    }
+}
+
+void Wrum::Renderer::DrawBatch(const BatchKey& key, const std::vector<Mat4>& transforms)
+{
+    if (!IsResourceIDValid(key.MeshResource) || !IsResourceIDValid(key.MaterialResource))
+    {
+        return;
+    }
+
+    ResourceManager* resources = ResourceManager::GetInstance();
+    Mesh* mesh = resources->GetMesh(key.MeshResource);
+    Material* material = resources->GetMaterial(key.MaterialResource);
+    if (mesh == nullptr || material == nullptr)
+    {
+        return;
+    }
+
+    Shader* shader = resources->GetShader(material->BoundShaderResourceID);
+    if (shader == nullptr)
+    {
+        return;
+    }
+    material->Bind();
+    shader->SetCameraPosition(_camera->Position);
+    shader->SetVPMatrix(_camera->GetVPMatrix());
+    shader->SetPointLights(PointLights);
+
+    mesh->BindInstanceTransforms(transforms);
+    glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(mesh->Indices.size()), GL_UNSIGNED_INT, 0,
+        static_cast<GLsizei>(transforms.size()));
 }
 
 void Wrum::Renderer::Render()
 {
-    ResourceManager* resources = ResourceManager::GetInstance();
-    for (const Batch& batch : _batches)
+    CollectInstanceTransforms();
+    for (auto& [key, batch] : _batches)
     {
-        Mesh* mesh = resources->GetMesh(batch.MeshResource);
-        Material* material = resources->GetMaterial(batch.MaterialResource);
-        if (mesh == nullptr || material == nullptr)
+        if (!batch.Transforms.empty())
         {
-            continue;
+            DrawBatch(key, batch.Transforms);
+            batch.Transforms.clear();
         }
-
-        material->Bind();
-        Shader* shader = resources->GetShader(material->BoundShaderResourceID);
-        if (shader == nullptr)
-        {
-            continue;
-        }
-        shader->SetCameraPosition(_camera->Position);
-        shader->SetVPMatrix(_camera->GetVPMatrix());
-        shader->SetPointLights(PointLights);
-        mesh->Bind();
-
-        mesh->BindInstanceTransforms(batch.Transforms);
-        glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(mesh->Indices.size()), GL_UNSIGNED_INT, 0,
-            static_cast<GLsizei>(batch.Transforms.size()));
     }
-    _batches.clear();
-    _batchLookup.clear();
+    std::erase_if(_batches, [](const auto& entry) { return entry.second.Members.empty(); });
 }

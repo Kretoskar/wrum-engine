@@ -12,30 +12,25 @@
 #include "WrumCore/Core/Color.h"
 #include "WrumCore/Core/FrameDiagnostics.h"
 #include "WrumCore/Rendering/DebugRenderer.h"
-#include "WrumCore/ResourceHandling/File.h"
 #include "WrumCore/Core/Time.h"
+#include "WrumCore/Math/MathCore.h"
 #include "WrumCore/Math/Quat.h"
 #include "WrumCore/Rendering/Material.h"
 #include "WrumCore/Rendering/Renderer.h"
-#include "WrumCore/Rendering/Texture.h"
-#include "WrumCore/Rendering/Mesh/Primitives/Arrow.h"
-#include "WrumCore/Rendering/Mesh/Primitives/Cube.h"
-#include "WrumCore/Rendering/Mesh/Primitives/Plane.h"
-#include "WrumCore/Rendering/Mesh/Primitives/Sphere.h"
 #include "WrumCore/ResourceHandling/ResourceManager.h"
-#include "WrumCore/Window/UI.h"
 #include "WrumCore/World/World.h"
 
 using namespace Wrum;
 
 void Sandbox::Application::Run()
 {
-    ArenaAllocator globalAppArena(BIT_MEGA_BYTE(1), "Global");
+    ArenaAllocator globalAppArena(sizeof(World) + BIT_MEGA_BYTE(1), "Global");
     ArenaAllocator renderingArena(BIT_MEGA_BYTE(1), "Rendering");
     
     Dispatcher::Init(globalAppArena);
     
     World* world = ArenaAllocator::New<World>(globalAppArena);
+    Entities& entities = world->Entities;
     
     SandboxWindow* window = ArenaAllocator::New<SandboxWindow>(globalAppArena);
     window->Init();
@@ -60,7 +55,7 @@ void Sandbox::Application::Run()
     SandboxUI* ui = ArenaAllocator::New<SandboxUI>(globalAppArena);
     ui->Init(window->GetGlfwWindow());
     
-    Renderer* renderer = ArenaAllocator::New<Renderer>(renderingArena, cam);
+    Renderer* renderer = ArenaAllocator::New<Renderer>(renderingArena, cam, entities);
     
     renderer->PointLights = 
     {
@@ -74,24 +69,8 @@ void Sandbox::Application::Run()
     ResourceID simpleShaderResource = resourceManager->MakeShaderResource("shaders/pbr.vert", "shaders/vertexColor.frag");
     resourceManager->LoadShader(simpleShaderResource);
 
-    //Plane* plane = ArenaAllocator::New<Plane>(renderingArena, Color::PASTEL_PEACH);
-    // Cube* cube = ArenaAllocator::New<Cube>(renderingArena, Color::PASTEL_RED);
-    
     ResourceID sphereResource = resourceManager->MakePrimitiveMeshResource(PrimitiveType::Sphere, Color::RED);
     resourceManager->LoadPrimitiveMesh(sphereResource);
-    
-    ResourceID arrowXResource = resourceManager->MakePrimitiveMeshResource(PrimitiveType::Arrow, Color::PASTEL_RED);
-    resourceManager->LoadPrimitiveMesh(arrowXResource);
-    
-    // TODO: Store color in material
-    Mat4 modelArrowX = Mat4::Identity;
-    modelArrowX = Quat::FromRPY(MathCore::DegToRad(90.0f), 0.0f, 0.0f).ToMat4();
-    
-    Arrow* arrowY = ArenaAllocator::New<Arrow>(renderingArena, Color::PASTEL_GREEN);
-    
-    Arrow* arrowZ = ArenaAllocator::New<Arrow>(renderingArena, Color::PASTEL_BLUE);
-    Mat4 modelArrowZ = Mat4::Identity;
-    modelArrowZ = Quat::FromRPY(0.0f, 0.0f, MathCore::DegToRad(-90.0f)).ToMat4();
     
     // TODO: collect texture memory data
     ResourceID diffuseMapResource = resourceManager->MakeTextureResource("../res/textures/scuffed-plastic3-alb.png");
@@ -111,17 +90,34 @@ void Sandbox::Application::Run()
     pbrMaterial->metallicMapResource = metallicMapResource;
     pbrMaterial->normalMapResource = normalMapResource;
 
-    Material* material = ArenaAllocator::New<Material>(renderingArena, simpleShaderResource);
-    
     ResourceID simpleMaterialResource = resourceManager->MakeMaterialResource(simpleShaderResource);
 
-    Mat4 model = Mat4::Identity;
-    //model.SetScale({0.1f, 0.1f, 0.1f});
-    model.SetPosition({0.5f, 0.0f, 0.5f});
+    constexpr i32 spheresX = 100;
+    constexpr i32 spheresY = 10;
+    constexpr i32 spheresZ = 10;
+    static_assert(spheresX * spheresY * spheresZ + 3 <= MaxEntities);
+    for (i32 x = 0; x < spheresX; ++x)
+    {
+        for (i32 y = 0; y < spheresY; ++y)
+        {
+            for (i32 z = 0; z < spheresZ; ++z)
+            {
+                const Vec3 position(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
+                renderer->AddEntityToRender(world->AddEntity(sphereResource, pbrMaterialResource, position));
+            }
+        }
+    }
 
-    Mat4 modelSphere = Mat4::Identity;
-    //modelSphere.SetScale({0.2f, 0.2f, 0.2f});
-    modelSphere.SetPosition({0.5f, 0.5, 0.5});
+    const auto addAxisArrow = [&](const Vec3& color, const Quat& rotation)
+    {
+        const ResourceID mesh = resourceManager->MakePrimitiveMeshResource(PrimitiveType::Arrow, color);
+        resourceManager->LoadPrimitiveMesh(mesh);
+        renderer->AddEntityToRender(world->AddEntity(mesh, simpleMaterialResource, Vec3::Zero, rotation));
+    };
+
+    addAxisArrow(Color::PASTEL_RED, Quat::FromRPY(MathCore::DegToRad(90.0f), 0.0f, 0.0f));
+    addAxisArrow(Color::PASTEL_GREEN, Quat{});
+    addAxisArrow(Color::PASTEL_BLUE, Quat::FromRPY(0.0f, 0.0f, MathCore::DegToRad(-90.0f)));
     
     double dt = 0.0;
     
@@ -146,28 +142,7 @@ void Sandbox::Application::Run()
         }
         debugRenderer->Render(*cam);
         
-        for (i32 i = 0; i < 100; ++i)
-        {
-            //modelSphere.SetPosition(modelSphere.position.ToVec3() + Vec3(1.0f, 0.0f, 0.0f));
-            for (i32 j = 0; j < 10; ++j)
-            {
-                for (i32 k = 0; k < 10; ++k)
-                {
-                    modelSphere.SetPosition(Vec3(i, j, k));
-                    renderer->AddMeshToRender(sphereResource, pbrMaterialResource, modelSphere);
-                }
-            }
-        }
-        
-        renderer->AddMeshToRender(arrowXResource, simpleMaterialResource, modelArrowX);
-        
-        renderer->DrawMesh(*arrowY, *resourceManager->GetMaterial(simpleMaterialResource), Mat4::Identity);
-        renderer->DrawMesh(*arrowZ, *material, modelArrowZ);
-        
         renderer->Render();
-        
-      //  renderer.DrawMesh(cube, material, modelSphere);
-       // renderer->DrawMesh(*plane, *material, model);
         
         framebuffer->Draw();
 
@@ -181,5 +156,7 @@ void Sandbox::Application::Run()
     }
 
     ui->Cleanup();
+    renderer->~Renderer();
+    world->~World();
     window->Shutdown();
 }
