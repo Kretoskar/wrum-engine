@@ -70,7 +70,8 @@ namespace Wrum
 
      void DebugRenderer::Render(const Camera& camera)
      {
-          const u32 persistentLineCount = _lineCount;
+          const u32 persistentLineCount = (std::min)(_persistentLineCount, _lineCount);
+          _persistentLineCount = UINT32_MAX;
           for (const LightBulbGizmo& gizmo : _lightBulbs)
           {
                DrawLightBulbLines(camera, gizmo);
@@ -173,7 +174,7 @@ namespace Wrum
      {
           const u32 index = _lineCount * 2;
           DrawLine(start, end, color);
-          if (_lineCount * 2 > index)
+          if (_persistentLineCount == UINT32_MAX && _lineCount * 2 > index)
           {
                _lifetimesLeft.emplace_back(index, Time::Convert(lifetime, timeUnit, TimeUnit::Milliseconds));
           }

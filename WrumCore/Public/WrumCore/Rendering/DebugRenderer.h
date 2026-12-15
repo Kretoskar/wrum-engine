@@ -20,6 +20,8 @@ namespace Wrum
         void Update(float deltaTime);
         void Render(const Camera& camera);
         
+        // All subsequent lines expire after Render, regardless of lifetime.
+        void BeginTransientLines() { _persistentLineCount = _lineCount; }
         void DrawLine(Vec3 start, Vec3 end, Vec3 color);
         void DrawLine(Vec3 start, Vec3 end, Vec3 color, float lifetime, TimeUnit timeUnit = TimeUnit::Seconds);
         
@@ -46,6 +48,7 @@ namespace Wrum
         VertexArrayObject* _lineVao = nullptr;
 
         u32 _lineCount = 0;
+        u32 _persistentLineCount = UINT32_MAX;
         
         static constexpr unsigned MAX_LINE_COUNT = 4096;
         SimpleVertices _lineVertices;

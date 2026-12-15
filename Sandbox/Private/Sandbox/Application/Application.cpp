@@ -19,8 +19,44 @@
 #include "WrumCore/Rendering/Renderer.h"
 #include "WrumCore/ResourceHandling/ResourceManager.h"
 #include "WrumCore/World/World.h"
+#include "WrumCore/Physics/XPBD.h"
 
 using namespace Wrum;
+
+// PCG hash gives each noise sample a repeatable value in [-1, 1).
+static float WindSample(u32 index)
+{
+    const u32 state = index * 747796405u + 2891336453u;
+    const u32 bits = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return static_cast<float>(((bits >> 22u) ^ bits) >> 8u) * (1.0f / 8388608.0f) - 1.0f;
+}
+
+static float WindNoise(double phase)
+{
+    const u32 index = static_cast<u32>(phase);
+    const float t = static_cast<float>(phase - index);
+    const float a = WindSample(index);
+    return a + (WindSample(index + 1) - a) * (t * t * (3.0f - 2.0f * t));
+}
+
+static void ApplyClothWind(XPBD& cloth, u32 columns, double seconds)
+{
+    // Slow gusts affect the whole sheet. Faster ripples travel left to right.
+    const float gust = 3.0f + 5.0f * WindNoise(seconds * 0.9);
+    for (u32 x = 0; x < columns; ++x)
+    {
+        const double phase = seconds * 2.5 + (columns - 1 - x) * 0.08;
+        const float dv = (gust + 4.0f * WindNoise(phase + 31.0)) * cloth.StepSeconds;
+        for (u32 i = x; i < cloth.ParticleCount; i += columns)
+        {
+            if (cloth.Positions[i].InvMass == 0.0f)
+                continue;
+
+            cloth.Particles[i].Velocity.x += 0.25f * dv;
+            cloth.Particles[i].Velocity.z -= dv;
+        }
+    }
+}
 
 void Sandbox::Application::Run()
 {
@@ -39,7 +75,7 @@ void Sandbox::Application::Run()
     camSettings->_window = window;
     
     FlyCameraController* flyCam = ArenaAllocator::New<FlyCameraController>(globalAppArena);
-    Camera* cam =  ArenaAllocator::New<Camera>(globalAppArena, Vec3(1.0f, 1.0f, 1.0f), Vec3(-0.5f, -0.5f, -0.5f), *camSettings, flyCam);
+    Camera* cam =  ArenaAllocator::New<Camera>(globalAppArena, Vec3(0.0f, 2.4f, 5.0f), Vec3(0.0f, -0.1f, -1.0f), *camSettings, flyCam);
     flyCam->Init(cam);
     
     DebugRenderer* debugRenderer = ArenaAllocator::New<DebugRenderer>(renderingArena);
@@ -92,22 +128,52 @@ void Sandbox::Application::Run()
 
     ResourceID simpleMaterialResource = resourceManager->MakeMaterialResource(simpleShaderResource);
 
-    constexpr i32 spheresX = 100;
-    constexpr i32 spheresY = 10;
-    constexpr i32 spheresZ = 10;
-    static_assert(spheresX * spheresY * spheresZ + 3 <= MaxEntities);
-    for (i32 x = 0; x < spheresX; ++x)
+    constexpr u32 columns = 25;
+    constexpr u32 rows = 17;
+    constexpr u32 count = columns * rows;
+    constexpr u32 edges = count * 2 - columns - rows;
+    constexpr u32 diagonals = 2 * (columns - 1) * (rows - 1);
+    constexpr float spacing = 0.15f;
+    static_assert(count + 3 <= MaxEntities);
+
+    XPBD cloth = CreateXPBD(globalAppArena, count, edges + diagonals, 1.0f / 240.0f);
+    for (u32 i = 0; i < count; ++i)
     {
-        for (i32 y = 0; y < spheresY; ++y)
-        {
-            for (i32 z = 0; z < spheresZ; ++z)
-            {
-                const Vec3 position(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
-                renderer->AddEntityToRender(world->AddEntity(sphereResource, pbrMaterialResource, position));
-            }
-        }
+        const u32 x = i % columns;
+        const u32 y = i / columns;
+        const bool pinned = y == 0 && (x == 0 || x == columns - 1);
+        // Tilt the sheet toward the camera so gravity starts a swing.
+        const Vec3 position((x - 0.5f * (columns - 1)) * spacing,
+                            3.4f - 0.6f * y * spacing, 0.8f * y * spacing);
+        const Entity entity = world->AddEntity(sphereResource, pinned ? simpleMaterialResource : pbrMaterialResource, position);
+        const u32 index = entities.GetIndex(entity);
+        entities.Scales[index] = pinned ? Vec3{0.06f, 0.06f, 0.06f} : Vec3{0.025f, 0.025f, 0.025f};
+        entities.Mat4s[index].SetScale(entities.Scales[index]);
+        renderer->AddEntityToRender(entity);
+        cloth.Particles[i].Handle = entity;
+        cloth.Particles[i].Index = index;
+        cloth.Positions[i] = {position, pinned ? 0.0f : 1.0f};
+
+        if (x > 0)
+            AddDistance(cloth, i - 1, i, spacing, 1e-7f);
+        if (y > 0)
+            AddDistance(cloth, i - columns, i, spacing, 1e-7f);
     }
 
+    // Keep shear constraints after the visible edges.
+    for (u32 y = 1; y < rows; ++y)
+    {
+        for (u32 x = 1; x < columns; ++x)
+        {
+            const u32 i = y * columns + x;
+            constexpr float diagonal = spacing * 1.41421356f;
+            AddDistance(cloth, i - columns - 1, i, diagonal, 1e-5f);
+            AddDistance(cloth, i - columns, i - 1, diagonal, 1e-5f);
+        }
+    }
+    ASSERT_MSG(cloth.DistanceCount == edges + diagonals, "Incomplete cloth")
+    double accumulator = 0.0;
+    double windTime = 0.0;
     const auto addAxisArrow = [&](const Vec3& color, const Quat& rotation)
     {
         const ResourceID mesh = resourceManager->MakePrimitiveMeshResource(PrimitiveType::Arrow, color);
@@ -139,6 +205,23 @@ void Sandbox::Application::Run()
         for (const PointLight& light : renderer->PointLights)
         {
             debugRenderer->DrawLightBulb(light.Position, light.Color);
+        }
+        // Frame diagnostics report milliseconds. Bound catch-up after a stall.
+        accumulator += (std::min)(dt * 0.001, 0.05);
+        while (accumulator >= cloth.StepSeconds)
+        {
+            ApplyClothWind(cloth, columns, windTime);
+            if (!StepXPBD(cloth, entities, {0.0f, -9.81f, 0.0f}, 0.997f, 6))
+                break;
+            windTime += cloth.StepSeconds;
+            accumulator -= cloth.StepSeconds;
+        }
+
+        debugRenderer->BeginTransientLines();
+        for (u32 i = 0; i < edges; ++i)
+        {
+            const XPBDDistance& edge = cloth.Distances[i];
+            debugRenderer->DrawLine(cloth.Positions[edge.A].P, cloth.Positions[edge.B].P, {0.2f, 0.8f, 1.0f});
         }
         debugRenderer->Render(*cam);
         

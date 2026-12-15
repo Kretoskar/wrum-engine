@@ -1,7 +1,8 @@
-﻿#pragma once
+#pragma once
 
 #include <map>
 
+#include "WrumCore/Core/HString.h"
 #include "WrumCore/Core/Types.h"
 
 namespace Wrum
@@ -13,16 +14,13 @@ namespace Wrum
         ArenaAllocator(u64 capacity);
         ArenaAllocator(const ArenaAllocator& a) = delete;
         
-#ifdef AB_DEBUG
         ArenaAllocator(u64 capacity, HString tag);
-#endif
         ~ArenaAllocator();
         
         void* Allocate(u64 size, u64 alignment);
         void Reset();
         void Free();
 
-#ifdef AB_DEBUG
     private:
         HString _tag;
     public:
@@ -32,7 +30,6 @@ namespace Wrum
         {
             return _objects;
         }
-#endif
         
         template<typename T, typename ... Args>
         static T* New(ArenaAllocator& arena, Args&&... args)
