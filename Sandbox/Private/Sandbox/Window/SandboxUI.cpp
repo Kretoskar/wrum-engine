@@ -65,8 +65,8 @@ namespace Sandbox
     void SandboxUI::CreateStatsWidget()
     {
         ImVec2 DetailsWindowSize = ImGui::GetMainViewport()->Size;
-        DetailsWindowSize.x /= 6;
-        DetailsWindowSize.y = (DetailsWindowSize.y / 3);
+        DetailsWindowSize.x = (std::max)(160.0f, DetailsWindowSize.x / 6);
+        DetailsWindowSize.y = 0.0f; // Fit the controls and arena stats.
 
         ImGuiWindowFlags flags = 0;
 
@@ -87,6 +87,15 @@ namespace Sandbox
         ImGui::Text("Max");
         ImGui::Text("%0.3lf", Wrum::FrameDiagnostics::max);
         ImGui::EndColumns();
+
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Cloth solver");
+        if (ImGui::RadioButton("XPBD", Solver == Wrum::ParticleSolver::XPBD))
+            Solver = Wrum::ParticleSolver::XPBD;
+        ImGui::SameLine();
+        if (ImGui::RadioButton("AVBD", Solver == Wrum::ParticleSolver::AVBD))
+            Solver = Wrum::ParticleSolver::AVBD;
+        ResetCloth = ImGui::Button("Reset cloth");
 
         ImGui::Spacing();
         

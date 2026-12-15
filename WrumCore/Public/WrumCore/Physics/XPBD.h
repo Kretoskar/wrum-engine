@@ -1,43 +1,22 @@
 #pragma once
 
-#include "WrumCore/World/BigusEntitus.h"
+#include "WrumCore/Physics/ParticleSystem.h"
 
 namespace Wrum
 {
-    class ArenaAllocator;
+    // Existing XPBD setups can also be stepped with StepParticles and ParticleSolver::AVBD.
+    using XPBD = ParticleSystem;
+    using XPBDParticle = Particle;
+    using XPBDPosition = ParticlePosition;
+    using XPBDDistance = DistanceConstraint;
 
-    struct XPBDParticle
+    inline XPBD CreateXPBD(ArenaAllocator& arena, u32 particles, u32 distances, float stepSeconds)
     {
-        Entity Handle{InvalidEntity};
-        u32 Index = InvalidEntityIndex;
-        Vec3 Velocity;
-    };
+        return CreateParticleSystem(arena, particles, distances, stepSeconds);
+    }
 
-    struct XPBDPosition
+    inline bool StepXPBD(XPBD& system, Entities& entities, Vec3 acceleration, float velocityRetention, u32 iterations)
     {
-        Vec3 P;
-        float InvMass;
-    };
-
-    struct XPBDDistance
-    {
-        u32 A, B;
-        float RestLength, Alpha, InvDenominator, Lambda;
-    };
-
-    // Particle slots stay stable even when Entities compacts its storage.
-    // Configure masses and step duration before adding constraints.
-    struct XPBD
-    {
-        XPBDParticle* Particles;
-        XPBDPosition* Positions;
-        XPBDDistance* Distances;
-        u32 ParticleCount, DistanceCount, DistanceCapacity;
-        float StepSeconds;
-    };
-
-    XPBD CreateXPBD(ArenaAllocator& arena, u32 particles, u32 distances, float stepSeconds);
-    bool AddDistance(XPBD& solver, u32 a, u32 b, float restLength, float compliance);
-    // Returns false without advancing if a particle entity was destroyed.
-    bool StepXPBD(XPBD& solver, Entities& entities, Vec3 acceleration, float velocityRetention, u32 iterations);
+        return StepParticles(system, entities, ParticleSolver::XPBD, acceleration, velocityRetention, iterations);
+    }
 }

@@ -15,11 +15,11 @@
 #include "WrumCore/Core/Time.h"
 #include "WrumCore/Math/MathCore.h"
 #include "WrumCore/Math/Quat.h"
+#include "WrumCore/Physics/ParticleSystem.h"
 #include "WrumCore/Rendering/Material.h"
 #include "WrumCore/Rendering/Renderer.h"
 #include "WrumCore/ResourceHandling/ResourceManager.h"
 #include "WrumCore/World/World.h"
-#include "WrumCore/Physics/XPBD.h"
 
 using namespace Wrum;
 
@@ -39,7 +39,7 @@ static float WindNoise(double phase)
     return a + (WindSample(index + 1) - a) * (t * t * (3.0f - 2.0f * t));
 }
 
-static void ApplyClothWind(XPBD& cloth, u32 columns, double seconds)
+static void ApplyClothWind(ParticleSystem& cloth, u32 columns, double seconds)
 {
     // Slow gusts affect the whole sheet. Faster ripples travel left to right.
     const float gust = 3.0f + 5.0f * WindNoise(seconds * 0.9);
@@ -136,15 +136,19 @@ void Sandbox::Application::Run()
     constexpr float spacing = 0.15f;
     static_assert(count + 3 <= MaxEntities);
 
-    XPBD cloth = CreateXPBD(globalAppArena, count, edges + diagonals, 1.0f / 240.0f);
+    // Tilt the sheet toward the camera so gravity starts a swing.
+    const auto initialPosition = [](u32 x, u32 y)
+    {
+        return Vec3{(x - 0.5f * (columns - 1)) * spacing, 3.4f - 0.6f * y * spacing, 0.8f * y * spacing};
+    };
+
+    ParticleSystem cloth = CreateParticleSystem(globalAppArena, count, edges + diagonals, 1.0f / 240.0f);
     for (u32 i = 0; i < count; ++i)
     {
         const u32 x = i % columns;
         const u32 y = i / columns;
         const bool pinned = y == 0 && (x == 0 || x == columns - 1);
-        // Tilt the sheet toward the camera so gravity starts a swing.
-        const Vec3 position((x - 0.5f * (columns - 1)) * spacing,
-                            3.4f - 0.6f * y * spacing, 0.8f * y * spacing);
+        const Vec3 position = initialPosition(x, y);
         const Entity entity = world->AddEntity(sphereResource, pinned ? simpleMaterialResource : pbrMaterialResource, position);
         const u32 index = entities.GetIndex(entity);
         entities.Scales[index] = pinned ? Vec3{0.06f, 0.06f, 0.06f} : Vec3{0.025f, 0.025f, 0.025f};
@@ -206,12 +210,32 @@ void Sandbox::Application::Run()
         {
             debugRenderer->DrawLightBulb(light.Position, light.Color);
         }
+
+        if (ui->ResetCloth)
+        {
+            for (u32 i = 0; i < count; ++i)
+            {
+                Particle& particle = cloth.Particles[i];
+                const u32 index = entities.GetIndex(particle.Handle);
+                if (index == InvalidEntityIndex)
+                    continue;
+
+                const Vec3 p = initialPosition(i % columns, i / columns);
+                particle.Velocity = {};
+                cloth.Positions[i].P = p;
+                entities.Positions[index] = p;
+                entities.Mat4s[index].SetPosition(p);
+            }
+            windTime = 0.0;
+            accumulator = 0.0;
+        }
+
         // Frame diagnostics report milliseconds. Bound catch-up after a stall.
         accumulator += (std::min)(dt * 0.001, 0.05);
         while (accumulator >= cloth.StepSeconds)
         {
             ApplyClothWind(cloth, columns, windTime);
-            if (!StepXPBD(cloth, entities, {0.0f, -9.81f, 0.0f}, 0.997f, 6))
+            if (!StepParticles(cloth, entities, ui->Solver, {0.0f, -9.81f, 0.0f}, 0.997f, 6))
                 break;
             windTime += cloth.StepSeconds;
             accumulator -= cloth.StepSeconds;
@@ -220,7 +244,7 @@ void Sandbox::Application::Run()
         debugRenderer->BeginTransientLines();
         for (u32 i = 0; i < edges; ++i)
         {
-            const XPBDDistance& edge = cloth.Distances[i];
+            const DistanceConstraint& edge = cloth.Distances[i];
             debugRenderer->DrawLine(cloth.Positions[edge.A].P, cloth.Positions[edge.B].P, {0.2f, 0.8f, 1.0f});
         }
         debugRenderer->Render(*cam);
