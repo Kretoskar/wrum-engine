@@ -7,7 +7,7 @@ namespace Wrum
 {
     void SolveXPBD(ParticleSystem& s, u32 iterations)
     {
-        ParticlePosition* positions = s.Positions;
+        ParticlePosition* positions = s.PredictedPositions;
 
         // Gauss-Seidel projection. Accumulate multipliers only within this step.
         for (u32 k = 0; k < iterations; ++k)

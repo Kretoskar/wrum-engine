@@ -29,7 +29,7 @@ void Wrum::Mesh::BindInstanceTransforms(const std::vector<Mat4>& transforms)
     }
 }
 
-void Wrum::Mesh::Init(Wrum::Vertices&& vertices, std::vector<u32>&& indices)
+void Wrum::Mesh::Init(Wrum::Vertices&& vertices, std::vector<u32>&& indices, u32 usage)
 {
     Vertices = std::move(vertices);
     Indices = std::move(indices);
@@ -37,12 +37,12 @@ void Wrum::Mesh::Init(Wrum::Vertices&& vertices, std::vector<u32>&& indices)
     // already created in vao constructor
     _vao.Bind();
 
-    const VertexBufferObject vbo = VertexBufferObject(Vertices);
+    _vbo.Init(Vertices, usage);
     const ElementBufferObject ebo = ElementBufferObject(Indices);
 
     const size_t attributeSize = Vertices.Positions.size() * sizeof(Vec3);
-    _vao.LinkAttrib(vbo, 0, 3, GL_FLOAT, sizeof(Vec3), nullptr);
-    _vao.LinkAttrib(vbo, 1, 3, GL_FLOAT, sizeof(Vec3), reinterpret_cast<void*>(attributeSize));
-    _vao.LinkAttrib(vbo, 2, 3, GL_FLOAT, sizeof(Vec3), reinterpret_cast<void*>(2 * attributeSize));
-    _vao.LinkAttrib(vbo, 3, 2, GL_FLOAT, sizeof(Vec2), reinterpret_cast<void*>(3 * attributeSize));
+    _vao.LinkAttrib(_vbo, 0, 3, GL_FLOAT, sizeof(Vec3), nullptr);
+    _vao.LinkAttrib(_vbo, 1, 3, GL_FLOAT, sizeof(Vec3), reinterpret_cast<void*>(attributeSize));
+    _vao.LinkAttrib(_vbo, 2, 3, GL_FLOAT, sizeof(Vec3), reinterpret_cast<void*>(2 * attributeSize));
+    _vao.LinkAttrib(_vbo, 3, 2, GL_FLOAT, sizeof(Vec2), reinterpret_cast<void*>(3 * attributeSize));
 }

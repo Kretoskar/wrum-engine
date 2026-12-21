@@ -52,6 +52,18 @@ namespace Wrum
         return MakeResource(ResourceType::Mesh, tag.str, color.ToString());
     }
     
+    ResourceID ResourceManager::MakeDynamicMeshResource(Vertices&& vertices, std::vector<u32>&& indices)
+    {
+        const ResourceID id = MakeResource(ResourceType::Mesh, "", "");
+        Mesh* mesh = GetMesh(id);
+        if (!mesh)
+            return {};
+
+        mesh->Init(std::move(vertices), std::move(indices), GL_DYNAMIC_DRAW);
+        GetResource(id)->IsLoaded = true;
+        return id;
+    }
+
     ResourceID ResourceManager::NewResourceID(ResourceType type)
     {
         switch (type)

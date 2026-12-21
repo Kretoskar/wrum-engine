@@ -40,6 +40,14 @@ namespace Wrum
         glBindTexture(_type, _id);
     }
 
+    void Texture::SetFiltering(u32 minFilter, u32 magFilter)
+    {
+        Bind();
+        glTexParameteri(_type, GL_TEXTURE_MIN_FILTER, minFilter);
+        glTexParameteri(_type, GL_TEXTURE_MAG_FILTER, magFilter);
+        glBindTexture(_type, 0);
+    }
+
     void Texture::Delete()
     {
         glDeleteTextures(1, &_id);

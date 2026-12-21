@@ -81,8 +81,6 @@ void Sandbox::SandboxWindow::Update()
 {
     glfwSwapBuffers(_glfwWindow);
     glfwPollEvents();
-
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
 void Sandbox::SandboxWindow::Shutdown()

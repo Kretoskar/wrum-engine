@@ -20,6 +20,7 @@ namespace Wrum
             shader->SetUniform1i("hasRoughnessMap", roughnessMapResource != INVALID_RESOURCE_ID);
             shader->SetUniform1i("hasMetallicMap", metallicMapResource != INVALID_RESOURCE_ID);
             shader->SetUniform1i("hasNormalMap", normalMapResource != INVALID_RESOURCE_ID);
+            shader->SetUniform1i("twoSided", twoSided);
 
             if (IsResourceIDValid(diffuseMapResource))
             {

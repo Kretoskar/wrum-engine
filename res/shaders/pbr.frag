@@ -14,6 +14,7 @@ uniform sampler2D normalMap;
 uniform bool hasRoughnessMap;
 uniform bool hasMetallicMap;
 uniform bool hasNormalMap;
+uniform bool twoSided;
 
 uniform vec3 cameraPos;
 uniform float metallic;
@@ -60,6 +61,11 @@ vec3 FresnelSchlick(float cosTheta, vec3 F0)
 vec3 GetSurfaceNormal()
 {
     vec3 N = normalize(normal);
+    if (twoSided && !gl_FrontFacing)
+    {
+        N = -N;
+    }
+
     if (!hasNormalMap)
     {
         return N;

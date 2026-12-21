@@ -24,6 +24,7 @@ namespace Wrum
         ResourceID MakeTextureResource(HString path);
         ResourceID MakeMaterialResource(ResourceID shaderResourceID);
         ResourceID MakePrimitiveMeshResource(PrimitiveType type, const Vec3& color);
+        ResourceID MakeDynamicMeshResource(Vertices&& vertices, std::vector<u32>&& indices);
         
         ResourceID NewResourceID(ResourceType type);
         

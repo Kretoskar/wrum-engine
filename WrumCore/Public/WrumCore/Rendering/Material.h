@@ -27,5 +27,6 @@ namespace Wrum
         // Used when the corresponding map is not assigned.
         f32 metallic = 0.0f;
         f32 roughness = 0.5f;
+        bool twoSided = false;
     };
 }

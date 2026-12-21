@@ -54,7 +54,7 @@ namespace Wrum
         // At convergence C = alpha * lambda, including C = 0 for hard constraints.
         void SolveVertex(ParticleSystem& s, u32 i)
         {
-            ParticlePosition& vertex = s.Positions[i];
+            ParticlePosition& vertex = s.PredictedPositions[i];
             if (vertex.InvMass == 0.0f)
                 return;
 
@@ -71,7 +71,7 @@ namespace Wrum
                 const bool isA = i == c.A;
                 j = isA ? state.NextA : state.NextB;
 
-                const Vec3 delta = s.Positions[c.A].P - s.Positions[c.B].P;
+                const Vec3 delta = s.PredictedPositions[c.A].P - s.PredictedPositions[c.B].P;
                 const float sign = isA ? 1.0f : -1.0f;
                 const float scale = 1.0f / (1.0f + state.Penalty * c.Alpha);
                 const float stiffness = state.Penalty * scale;
@@ -100,7 +100,7 @@ namespace Wrum
         {
             const DistanceConstraint& c = s.Distances[j];
             AVBDConstraint& state = s.AVBDConstraints[j];
-            const Vec3 delta = s.Positions[c.A].P - s.Positions[c.B].P;
+            const Vec3 delta = s.PredictedPositions[c.A].P - s.PredictedPositions[c.B].P;
             const Vec3 error = c.RestLength == 0.0f ? delta : Vec3{std::sqrt(delta.LenSq()) - c.RestLength, 0.0f, 0.0f};
             const float scale = 1.0f / (1.0f + state.Penalty * c.Alpha);
             state.Lambda = (state.Lambda + error * state.Penalty) * scale;
@@ -115,7 +115,7 @@ namespace Wrum
     void SolveAVBD(ParticleSystem& s, u32 iterations)
     {
         for (u32 i = 0; i < s.ParticleCount; ++i)
-            s.AVBDVertices[i].InertialPosition = s.Positions[i].P;
+            s.AVBDVertices[i].InertialPosition = s.PredictedPositions[i].P;
 
         // Cold start each step so switching solvers never replays old constraint forces.
         for (u32 j = 0; j < s.DistanceCount; ++j)

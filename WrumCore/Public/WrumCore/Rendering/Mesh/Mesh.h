@@ -11,7 +11,8 @@ namespace Wrum
     struct Mesh
     {
         void Bind();
-        void Init(Wrum::Vertices&& vertices, std::vector<u32>&& indices);
+        void Init(Wrum::Vertices&& vertices, std::vector<u32>&& indices, u32 usage = GL_STATIC_DRAW);
+        void UploadPositionsAndNormals() const { _vbo.UpdatePositionsAndNormals(Vertices); }
         void BindInstanceTransforms(const std::vector<Mat4>& transforms);
         
         Wrum::Vertices Vertices;
@@ -19,6 +20,7 @@ namespace Wrum
 
     private:
         VertexArrayObject _vao;
+        VertexBufferObject _vbo;
         u32 _instanceVbo {};
     };
 }

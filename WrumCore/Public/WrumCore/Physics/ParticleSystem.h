@@ -1,6 +1,7 @@
 #pragma once
 
-#include "WrumCore/World/BigusEntitus.h"
+#include "WrumCore/Core/Types.h"
+#include "WrumCore/Math/Vec3.h"
 
 namespace Wrum
 {
@@ -14,13 +15,14 @@ namespace Wrum
         AVBD
     };
 
-    struct Particle
+    struct PhysicsParticle
     {
-        Entity Handle{InvalidEntity};
-        u32 Index = InvalidEntityIndex;
+        Vec3 Position;
+        float InvMass = 1.0f;
         Vec3 Velocity;
     };
 
+    // Compact working set for constraint iterations, rebuilt at the start of each step.
     struct ParticlePosition
     {
         Vec3 P;
@@ -35,12 +37,11 @@ namespace Wrum
         float InvDenominator, Lambda; // XPBD projection cache.
     };
 
-    // Particle slots stay stable even when Entities compacts its storage.
     // Configure masses and step duration before adding constraints.
     struct ParticleSystem
     {
-        Particle* Particles;
-        ParticlePosition* Positions;
+        PhysicsParticle* Particles;
+        ParticlePosition* PredictedPositions;
         DistanceConstraint* Distances;
         u32 ParticleCount, DistanceCount, DistanceCapacity;
         float StepSeconds;
@@ -52,8 +53,7 @@ namespace Wrum
     ParticleSystem CreateParticleSystem(ArenaAllocator& arena, u32 particles, u32 distances, float stepSeconds);
     bool AddDistance(ParticleSystem& system, u32 a, u32 b, float restLength, float compliance);
 
-    // The solver can change between steps. Both use entity positions and particle velocities.
-    // Returns false without advancing if a particle entity was destroyed.
-    bool StepParticles(ParticleSystem& system, Entities& entities, ParticleSolver solver,
+    // Both solvers advance the same particle state and can be switched between steps.
+    void StepParticles(ParticleSystem& system, ParticleSolver solver,
                        Vec3 acceleration, float velocityRetention, u32 iterations);
 }
