@@ -11,6 +11,7 @@ uniform sampler2D roughnessMap;
 uniform sampler2D metallicMap;
 uniform sampler2D normalMap;
 
+uniform bool hasDiffuseMap;
 uniform bool hasRoughnessMap;
 uniform bool hasMetallicMap;
 uniform bool hasNormalMap;
@@ -104,7 +105,7 @@ vec3 GetSurfaceNormal()
 
 void main()
 {
-    vec4 diffuse = texture(diffuseMap, texUV);
+    vec4 diffuse = hasDiffuseMap ? texture(diffuseMap, texUV) : vec4(color, 1.0);
     vec3 albedo = pow(diffuse.rgb, vec3(2.2));
 	
     // Material maps contain linear data. Only albedo needs gamma decoding.

@@ -6,6 +6,7 @@
 #include "WrumCore/Memory/ArenaAllocator.h"
 
 #include "Sandbox/Application/Application.h"
+#include "Ragdoll.h"
 
 #include "Sandbox/Window/SandboxUI.h"
 #include "Sandbox/Window/SandboxWindow.h"
@@ -132,7 +133,7 @@ void Sandbox::Application::Run()
     camSettings->_FOVdeg = 48.0f;
     
     FlyCameraController* flyCam = ArenaAllocator::New<FlyCameraController>(globalAppArena);
-    Camera* cam = ArenaAllocator::New<Camera>(globalAppArena, Vec3(0.0f, 2.4f, 5.0f), Vec3(0.0f, -0.14f, -1.0f), *camSettings, flyCam);
+    Camera* cam = ArenaAllocator::New<Camera>(globalAppArena, Vec3(0.0f, 3.8f, 4.3f), Vec3(0.0f, -0.5f, -1.0f), *camSettings, flyCam);
     flyCam->Init(cam);
     
     DebugRenderer* debugRenderer = ArenaAllocator::New<DebugRenderer>(renderingArena);
@@ -177,6 +178,11 @@ void Sandbox::Application::Run()
 
     ResourceID simpleMaterialResource = resourceManager->MakeMaterialResource(simpleShaderResource);
 
+    constexpr float stepSeconds = 1.0f / 240.0f;
+    Ragdoll ragdoll(globalAppArena, stepSeconds);
+    RagdollRenderer ragdollRenderer(*resourceManager, pbrShaderResource);
+    bool ragdollRunning = false;
+
     constexpr u32 columns = 25;
     constexpr u32 rows = 17;
     constexpr u32 count = columns * rows;
@@ -190,7 +196,7 @@ void Sandbox::Application::Run()
         return Vec3{(x - 0.5f * (columns - 1)) * spacing, 3.4f - 0.6f * y * spacing, 0.8f * y * spacing};
     };
 
-    ParticleSystem cloth = CreateParticleSystem(globalAppArena, count, edges + diagonals, 1.0f / 240.0f);
+    ParticleSystem cloth = CreateParticleSystem(globalAppArena, count, edges + diagonals, stepSeconds);
     for (u32 i = 0; i < count; ++i)
     {
         const u32 x = i % columns;
@@ -251,10 +257,14 @@ void Sandbox::Application::Run()
         framebuffer->Bind();
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         
-        debugRenderer->Update(dt);
-        for (const PointLight& light : renderer->PointLights)
+        if (ui->Action != SandboxUI::RagdollAction::None)
         {
-            debugRenderer->DrawLightBulb(light.Position, light.Color);
+            if (ui->Action == SandboxUI::RagdollAction::Toss)
+                ragdoll.Toss();
+            else
+                ragdoll.Reset();
+            ragdollRunning = ui->Action != SandboxUI::RagdollAction::Reset;
+            accumulator = 0.0;
         }
 
         bool clothChanged = ui->ResetCloth;
@@ -272,22 +282,40 @@ void Sandbox::Application::Run()
 
         // Frame diagnostics report milliseconds. Bound catch-up after a stall.
         accumulator += (std::min)(dt * 0.001, 0.05);
-        while (accumulator >= cloth.StepSeconds)
+        while (accumulator >= stepSeconds)
         {
-            ApplyClothWind(cloth, columns, windTime);
-            StepParticles(cloth, ui->Solver, {0.0f, -9.81f, 0.0f}, 0.997f, 6);
-            clothChanged = true;
-            windTime += cloth.StepSeconds;
-            accumulator -= cloth.StepSeconds;
+            if (ui->ShowRagdoll)
+            {
+                if (ragdollRunning)
+                    ragdoll.Step(ui->Solver);
+            }
+            else
+            {
+                ApplyClothWind(cloth, columns, windTime);
+                StepParticles(cloth, ui->Solver, {0.0f, -9.81f, 0.0f}, 0.997f, 6);
+                clothChanged = true;
+                windTime += stepSeconds;
+            }
+            accumulator -= stepSeconds;
         }
 
-        if (clothChanged && clothMesh)
+        if (ui->ShowRagdoll)
         {
-            WriteClothSurface(cloth, clothMesh->Vertices, clothMesh->Indices);
-            clothMesh->UploadPositionsAndNormals();
+            ragdollRenderer.Draw(*renderer, ragdoll);
         }
-        renderer->AddMeshToRender(clothMeshResource, clothMaterialResource, Mat4::Identity);
-        debugRenderer->Render(*cam);
+        else
+        {
+            if (clothChanged && clothMesh)
+            {
+                WriteClothSurface(cloth, clothMesh->Vertices, clothMesh->Indices);
+                clothMesh->UploadPositionsAndNormals();
+            }
+            renderer->AddMeshToRender(clothMeshResource, clothMaterialResource, Mat4::Identity);
+            debugRenderer->Update(static_cast<float>(dt));
+            for (const PointLight& light : renderer->PointLights)
+                debugRenderer->DrawLightBulb(light.Position, light.Color);
+            debugRenderer->Render(*cam);
+        }
         
         renderer->Render();
         
