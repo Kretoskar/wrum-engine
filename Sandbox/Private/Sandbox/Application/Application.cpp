@@ -63,29 +63,9 @@ bool Sandbox::Application::Init()
 
 void Sandbox::Application::Run()
 {
-    Entities& entities = world->Entities;
+    BeginPlay_Internal();
     
-    renderer->PointLights = 
-    {
-        {{1.5f, 2.0f, 1.5f}, {1.0f, 0.8f, 0.6f}, 15.0f},
-        {{-1.0f, 1.0f, 0.0f}, {0.4f, 0.6f, 1.0f}, 8.0f}
-    };
-
-    constexpr i32 spheresX = 100;
-    constexpr i32 spheresY = 10;
-    constexpr i32 spheresZ = 10;
-    static_assert(spheresX * spheresY * spheresZ + 3 <= MaxEntities);
-    for (i32 x = 0; x < spheresX; ++x)
-    {
-        for (i32 y = 0; y < spheresY; ++y)
-        {
-            for (i32 z = 0; z < spheresZ; ++z)
-            {
-                const Vec3 position(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
-                renderer->AddEntityToRender(world->AddEntity(assets->sphereResource, assets->pbrMaterialResource, position));
-            }
-        }
-    }
+    Entities& entities = world->Entities;
 
     const auto addAxisArrow = [&](const Vec3& color, const Quat& rotation)
     {
@@ -108,6 +88,8 @@ void Sandbox::Application::Run()
 
         InputController::PollInput(*window);
         
+        Tick_Internal(dt);
+        
         cam->Update(window->GetWidth(), window->GetHeight());
 
         Dispatcher::CallEvents();
@@ -119,10 +101,9 @@ void Sandbox::Application::Run()
         {
             debugRenderer->DrawLightBulb(light.Position, light.Color);
         }
+        
         debugRenderer->Render(*cam);
-        
         renderer->Render();
-        
         framebuffer->Draw();
 
         ui->CreateFrame(dt);
@@ -133,6 +114,8 @@ void Sandbox::Application::Run()
         
         FrameDiagnostics::GatherFrameEnd();
     }
+    
+    EndPlay_Internal();
 
     ui->Cleanup();
     renderer->~Renderer();

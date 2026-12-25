@@ -23,15 +23,20 @@ namespace Sandbox
     public:
         Application() : 
             globalAppArena(sizeof(Wrum::World) + BIT_MEGA_BYTE(1), "Global"),
-            renderingArena(BIT_MEGA_BYTE(1), "Rendering")            
+            renderingArena(BIT_MEGA_BYTE(1), "Rendering"),        
+            physicsArena(BIT_MEGA_BYTE(1), "Physics")        
         {}
         
 
         bool Init();
         void Run();
+        virtual void BeginPlay_Internal() {}
+        virtual void Tick_Internal(f64 dt) {}
+        virtual void EndPlay_Internal() {}
 
         Wrum::ArenaAllocator globalAppArena;
         Wrum::ArenaAllocator renderingArena;
+        Wrum::ArenaAllocator physicsArena;
 
         Wrum::World* world;
         SandboxWindow* window;
