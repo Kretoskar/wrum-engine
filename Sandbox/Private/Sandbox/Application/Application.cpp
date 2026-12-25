@@ -5,6 +5,7 @@
 
 #include "Sandbox/Application/Application.h"
 
+#include "Sandbox/Application/Assets.h"
 #include "Sandbox/Window/SandboxUI.h"
 #include "Sandbox/Window/SandboxWindow.h"
 #include "WrumCore/Controllers/CameraController.h"
@@ -22,75 +23,53 @@
 
 using namespace Wrum;
 
-void Sandbox::Application::Run()
+bool Sandbox::Application::Init()
 {
-    ArenaAllocator globalAppArena(sizeof(World) + BIT_MEGA_BYTE(1), "Global");
-    ArenaAllocator renderingArena(BIT_MEGA_BYTE(1), "Rendering");
-    
     Dispatcher::Init(globalAppArena);
     
-    World* world = ArenaAllocator::New<World>(globalAppArena);
-    Entities& entities = world->Entities;
+    world = ArenaAllocator::New<World>(globalAppArena);
     
-    SandboxWindow* window = ArenaAllocator::New<SandboxWindow>(globalAppArena);
+    window = ArenaAllocator::New<SandboxWindow>(globalAppArena);
     window->Init();
     
-    CameraSettings* camSettings = ArenaAllocator::New<CameraSettings>(globalAppArena);
+    camSettings = ArenaAllocator::New<CameraSettings>(globalAppArena);
     camSettings->_window = window;
     
-    FlyCameraController* flyCam = ArenaAllocator::New<FlyCameraController>(globalAppArena);
-    Camera* cam =  ArenaAllocator::New<Camera>(globalAppArena, Vec3(1.0f, 1.0f, 1.0f), Vec3(-0.5f, -0.5f, -0.5f), *camSettings, flyCam);
+    flyCam = ArenaAllocator::New<FlyCameraController>(globalAppArena);
+    cam =  ArenaAllocator::New<Camera>(globalAppArena, Vec3(1.0f, 1.0f, 1.0f), Vec3(-0.5f, -0.5f, -0.5f), *camSettings, flyCam);
     flyCam->Init(cam);
     
-    DebugRenderer* debugRenderer = ArenaAllocator::New<DebugRenderer>(renderingArena);
+    debugRenderer = ArenaAllocator::New<DebugRenderer>(renderingArena);
     debugRenderer->Init(renderingArena);
-    
-    ResourceManager* resourceManager = ArenaAllocator::New<ResourceManager>(globalAppArena);
+
+    resourceManager = ArenaAllocator::New<ResourceManager>(globalAppArena);
     ResourceManager::SetInstance(resourceManager);
     
-    Framebuffer* framebuffer = ArenaAllocator::New<Framebuffer>(renderingArena);
+    framebuffer = ArenaAllocator::New<Framebuffer>(renderingArena);
     framebuffer->Init(window->GetWidth(), window->GetHeight());
     window->SetFramebuffer(framebuffer);
-
-    SandboxUI* ui = ArenaAllocator::New<SandboxUI>(globalAppArena);
+    
+    ui = ArenaAllocator::New<SandboxUI>(globalAppArena);
     ui->Init(window->GetGlfwWindow());
     
-    Renderer* renderer = ArenaAllocator::New<Renderer>(renderingArena, cam, entities);
+    
+    renderer = ArenaAllocator::New<Renderer>(renderingArena, cam, world->Entities);
+    
+    assets = ArenaAllocator::New<Assets>(globalAppArena);
+    assets->Load(resourceManager);
+    
+    return true;
+}
+
+void Sandbox::Application::Run()
+{
+    Entities& entities = world->Entities;
     
     renderer->PointLights = 
     {
         {{1.5f, 2.0f, 1.5f}, {1.0f, 0.8f, 0.6f}, 15.0f},
         {{-1.0f, 1.0f, 0.0f}, {0.4f, 0.6f, 1.0f}, 8.0f}
     };
-    
-    ResourceID pbrShaderResource = resourceManager->MakeShaderResource("shaders/pbr.vert", "shaders/pbr.frag");
-    resourceManager->LoadShader(pbrShaderResource);
-
-    ResourceID simpleShaderResource = resourceManager->MakeShaderResource("shaders/pbr.vert", "shaders/vertexColor.frag");
-    resourceManager->LoadShader(simpleShaderResource);
-
-    ResourceID sphereResource = resourceManager->MakePrimitiveMeshResource(PrimitiveType::Sphere, Color::RED);
-    resourceManager->LoadPrimitiveMesh(sphereResource);
-    
-    // TODO: collect texture memory data
-    ResourceID diffuseMapResource = resourceManager->MakeTextureResource("../res/textures/scuffed-plastic3-alb.png");
-    ResourceID roughnessMapResource = resourceManager->MakeTextureResource("../res/textures/scuffed-plastic-rough.png");
-    ResourceID metallicMapResource = resourceManager->MakeTextureResource("../res/textures/scuffed-plastic-metal.png");
-    ResourceID normalMapResource = resourceManager->MakeTextureResource("../res/textures/scuffed-plastic-normal.png");
-    resourceManager->LoadTexture(diffuseMapResource);
-    resourceManager->LoadTexture(roughnessMapResource);
-    resourceManager->LoadTexture(metallicMapResource);
-    resourceManager->LoadTexture(normalMapResource);
-    
-    ResourceID pbrMaterialResource = resourceManager->MakeMaterialResource(pbrShaderResource);
-    // TODO: encode shader resource as path and add laod material maybe?
-    Material* pbrMaterial = resourceManager->GetMaterial(pbrMaterialResource);
-    pbrMaterial->diffuseMapResource = diffuseMapResource;
-    pbrMaterial->roughnessMapResource = roughnessMapResource;
-    pbrMaterial->metallicMapResource = metallicMapResource;
-    pbrMaterial->normalMapResource = normalMapResource;
-
-    ResourceID simpleMaterialResource = resourceManager->MakeMaterialResource(simpleShaderResource);
 
     constexpr i32 spheresX = 100;
     constexpr i32 spheresY = 10;
@@ -103,7 +82,7 @@ void Sandbox::Application::Run()
             for (i32 z = 0; z < spheresZ; ++z)
             {
                 const Vec3 position(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
-                renderer->AddEntityToRender(world->AddEntity(sphereResource, pbrMaterialResource, position));
+                renderer->AddEntityToRender(world->AddEntity(assets->sphereResource, assets->pbrMaterialResource, position));
             }
         }
     }
@@ -112,7 +91,7 @@ void Sandbox::Application::Run()
     {
         const ResourceID mesh = resourceManager->MakePrimitiveMeshResource(PrimitiveType::Arrow, color);
         resourceManager->LoadPrimitiveMesh(mesh);
-        renderer->AddEntityToRender(world->AddEntity(mesh, simpleMaterialResource, Vec3::Zero, rotation));
+        renderer->AddEntityToRender(world->AddEntity(mesh, assets->simpleMaterialResource, Vec3::Zero, rotation));
     };
 
     addAxisArrow(Color::PASTEL_RED, Quat::FromRPY(MathCore::DegToRad(90.0f), 0.0f, 0.0f));

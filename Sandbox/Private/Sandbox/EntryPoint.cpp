@@ -3,5 +3,9 @@
 
 int main(int argc, char* argv[])
 {
-    Sandbox::Application::Run();
+    Sandbox::Application app;
+    if (app.Init())
+    {
+        app.Run();
+    }
 }
