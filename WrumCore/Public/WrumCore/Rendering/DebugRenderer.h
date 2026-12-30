@@ -13,6 +13,8 @@
 
 namespace Wrum
 {
+    struct Mesh;
+
     class DebugRenderer
     {
     public:
@@ -22,6 +24,9 @@ namespace Wrum
         
         void DrawLine(Vec3 start, Vec3 end, Vec3 color);
         void DrawLine(Vec3 start, Vec3 end, Vec3 color, float lifetime, TimeUnit timeUnit = TimeUnit::Seconds);
+
+        void DrawSphere(Vec3 center, float radius, Vec3 color);
+        void DrawSphere(Vec3 center, float radius, Vec3 color, float lifetime, TimeUnit timeUnit = TimeUnit::Seconds);
         
         void DrawNet(unsigned count, float stride, float size, Vec3 color);
         
@@ -30,6 +35,18 @@ namespace Wrum
         void DrawLightBulb(Vec3 position, Vec3 color, float size = 0.15f);
 
     private:
+        struct DebugSphere
+        {
+            Vec3 Center;
+            float Radius;
+            Vec3 Color;
+            float TimeLeft;
+        };
+
+        void RenderSpheres();
+        Mesh* _sphereMesh = nullptr;
+        std::vector<DebugSphere> _spheres;
+
         struct LightBulbGizmo
         {
             Vec3 Position;

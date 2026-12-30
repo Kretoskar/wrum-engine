@@ -2,7 +2,9 @@
 #include "WrumCore/Rendering/DebugRenderer.h"
 
 #include <cmath>
+#include <limits>
 #include "WrumCore/Math/MathCore.h"
+#include "WrumCore/ResourceHandling/ResourceManager.h"
 
 namespace Wrum
 {
@@ -29,11 +31,18 @@ namespace Wrum
 
           //DrawCoordinateSystem();
           
+          
           return true;
      }
 
      void DebugRenderer::Update(float deltaTime)
      {
+          for (DebugSphere& sphere : _spheres)
+          {
+               sphere.TimeLeft -= deltaTime;
+          }
+          std::erase_if(_spheres, [](const DebugSphere& sphere) { return sphere.TimeLeft <= 0.0f; });
+
           for (u32 i = 0; i < _lifetimesLeft.size();)
           {
                DebugVertexLifetime& lifetime = _lifetimesLeft[i];
@@ -94,6 +103,61 @@ namespace Wrum
           _lineVertices.Positions.resize(_lineCount * 2);
           _lineVertices.Colors.resize(_lineCount * 2);
           _lightBulbs.clear();
+
+          RenderSpheres();
+     }
+
+     void DebugRenderer::RenderSpheres()
+     {
+          if (_spheres.empty())
+          {
+               return;
+          }
+
+          if (!_sphereMesh)
+          {
+               ResourceManager* resources = ResourceManager::GetInstance();
+               if (!resources)
+               {
+                    return;
+               }
+
+               const ResourceID id = resources->MakePrimitiveMeshResource(PrimitiveType::Sphere, Color::WHITE);
+               _sphereMesh = resources->LoadPrimitiveMesh(id);
+               if (!_sphereMesh)
+               {
+                    return;
+               }
+          }
+
+          _sphereMesh->Bind();
+          // Mesh attribute 1 holds normals. The debug shader uses it for color.
+          glDisableVertexAttribArray(1);
+          for (const DebugSphere& sphere : _spheres)
+          {
+               // The sphere primitive has a unit diameter.
+               const float diameter = 2.0f * sphere.Radius;
+               Mat4 model = Mat4::FromPosition(sphere.Center);
+               model.SetScale({diameter, diameter, diameter});
+               _shader->SetModelMatrix(model);
+               glVertexAttrib3f(1, sphere.Color.r, sphere.Color.g, sphere.Color.b);
+               glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(_sphereMesh->Indices.size()), GL_UNSIGNED_INT, nullptr);
+          }
+          glEnableVertexAttribArray(1);
+     }
+
+     void DebugRenderer::DrawSphere(Vec3 center, float radius, Vec3 color)
+     {
+          DrawSphere(center, radius, color, std::numeric_limits<float>::infinity());
+     }
+
+     void DebugRenderer::DrawSphere(Vec3 center, float radius, Vec3 color, float lifetime, TimeUnit timeUnit)
+     {
+          if (radius > 0.0f)
+          {
+               const float timeLeft = static_cast<float>(Time::Convert(lifetime, timeUnit, TimeUnit::Milliseconds));
+               _spheres.push_back({center, radius, color, timeLeft});
+          }
      }
 
      void DebugRenderer::DrawLightBulb(Vec3 position, Vec3 color, float size)

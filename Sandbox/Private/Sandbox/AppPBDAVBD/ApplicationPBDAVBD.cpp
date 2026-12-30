@@ -2,7 +2,9 @@
 
 #include "Sandbox/AppPBDAVBD/ApplicationPBDAVBD.h"
 
+#include "WrumCore/Core/Color.h"
 #include "WrumCore/Physics/ParticleSystem.h"
+#include "WrumCore/Rendering/DebugRenderer.h"
 #include "WrumCore/Rendering/Renderer.h"
 
 namespace Sandbox

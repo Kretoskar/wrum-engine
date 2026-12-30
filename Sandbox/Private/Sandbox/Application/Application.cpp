@@ -52,7 +52,6 @@ bool Sandbox::Application::Init()
     ui = ArenaAllocator::New<SandboxUI>(globalAppArena);
     ui->Init(window->GetGlfwWindow());
     
-    
     renderer = ArenaAllocator::New<Renderer>(renderingArena, cam, world->Entities);
     
     assets = ArenaAllocator::New<Assets>(globalAppArena);
