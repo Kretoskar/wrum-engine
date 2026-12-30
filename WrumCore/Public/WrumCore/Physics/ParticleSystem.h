@@ -5,9 +5,14 @@ namespace Wrum
 {
     struct ParticleSystem
     {
-        std::vector<Vec3> positions;
-        std::vector<f32> invMasses;
+        ParticleSystem(ArenaAllocator& arena, u32 num)
+            : num(num),
+            positions(ArenaAllocator::NewArray<Vec3>(arena, num)),
+            invMasses(ArenaAllocator::NewArrayBuiltIn<f32>(arena, num))
+        {} 
+        
+        u32 num;
+        Vec3* positions;
+        f32* invMasses;
     };
-    
-    
 }
